@@ -2,10 +2,16 @@ namespace TouchMyPad;
 
 internal static class Program
 {
+    internal static Icon AppIcon { get; } = new(typeof(Program), "AppIcon.ico");
+
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        var startInTray = args.Contains(WindowsStartup.StartupArgument, StringComparer.OrdinalIgnoreCase);
         using var mutex = new Mutex(true, @"Local\TouchMyPad", out var firstInstance);
+        if (!firstInstance && startInTray)
+            return;
+
         ApplicationConfiguration.Initialize();
         if (!firstInstance)
         {
@@ -14,7 +20,16 @@ internal static class Program
             return;
         }
 
+        using var appIcon = AppIcon;
         using var form = new MainForm();
-        Application.Run(form);
+        if (startInTray)
+        {
+            form.FormClosed += (_, _) => Application.ExitThread();
+            Application.Run();
+        }
+        else
+        {
+            Application.Run(form);
+        }
     }
 }

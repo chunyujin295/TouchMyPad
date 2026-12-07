@@ -84,7 +84,7 @@ internal sealed class GestureEngine : IDisposable
             _height = device.HeightMm is > 0 ? device.HeightMm.Value : 65;
             _lastCount = count;
             _lastFrameAt = now;
-            if (count <= 4)
+            if (count <= 4 && (count != 4 || !settings.UseWindowsFour))
                 StartTracking(frame.Contacts, now);
             else
                 _phase = Phase.Ignoring;
@@ -96,6 +96,13 @@ internal sealed class GestureEngine : IDisposable
 
         _lastFrameAt = now;
         _lastCount = count;
+        if (count == 4 && settings.UseWindowsFour)
+        {
+            RequestButtonRelease();
+            IgnoreUntilLift();
+            return;
+        }
+
         var fingers = _initialContacts.Length;
         if (fingers == 2 && !settings.MacExtras)
         {
@@ -103,7 +110,7 @@ internal sealed class GestureEngine : IDisposable
             return;
         }
 
-        var bindings = fingers == 3 ? settings.Three : settings.Four;
+        var bindings = fingers == 3 ? settings.ActiveThree : settings.ActiveFour;
 
         switch (_phase)
         {
@@ -169,7 +176,7 @@ internal sealed class GestureEngine : IDisposable
         _strayFourthAt = null;
         if (fingers == 4 && contacts.Count == 3 && _threeBeforeFour is null && _fourFrameCount == 1 &&
             now - _startedAt < FourFingerSwipeSettleMs && !IsActionable(bindings.Tap) &&
-            settings.Three.Drag.Action == GestureAction.LeftDrag && ContainsFingers(_initialContacts, contacts))
+            settings.ActiveThree.Drag.Action == GestureAction.LeftDrag && ContainsFingers(_initialContacts, contacts))
         {
             // A single report can contain a surplus contact even before the intended trio arrives.
             StartTracking(contacts, now);
@@ -186,7 +193,7 @@ internal sealed class GestureEngine : IDisposable
             _startedAt = prior.StartedAt;
             _maximumFingerTravel = prior.MaxFingerTravel;
             _maximumCenterTravel = prior.MaxCenterTravel;
-            ProcessMovement(contacts, settings.Three, settings, now);
+            ProcessMovement(contacts, settings.ActiveThree, settings, now);
         }
         else if (contacts.Count > fingers || !ContainsFingers(_initialContacts, contacts))
         {
@@ -699,6 +706,13 @@ internal sealed class GestureEngine : IDisposable
                 break;
             case GestureAction.Notifications:
                 SendAction(action, "已发送通知中心快捷键", Keys.LWin, Environment.OSVersion.Version.Build >= 22000 ? Keys.N : Keys.A);
+                break;
+            case GestureAction.Search:
+                SendAction(action, "已发送 Windows 搜索快捷键", Keys.LWin, Keys.S);
+                break;
+            case GestureAction.SwitchApps:
+                if (!IsKeyDown((int)Keys.Tab))
+                    SendAction(action, "已发送切换应用快捷键", Keys.Menu, Keys.Tab);
                 break;
             case GestureAction.HistoryBack:
                 SendAction(action, "已发送后退快捷键", Keys.Menu, Keys.Left);

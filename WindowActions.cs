@@ -157,6 +157,7 @@ internal sealed class AppWindowSwitcher
         var picker = new Form
         {
             Text = "当前应用的窗口", Font = SystemFonts.MessageBoxFont,
+            Icon = Program.AppIcon,
             FormBorderStyle = FormBorderStyle.FixedToolWindow, ShowInTaskbar = false, TopMost = true,
             StartPosition = FormStartPosition.Manual, ClientSize = new Size(435, 245), AutoScaleMode = AutoScaleMode.Dpi
         };

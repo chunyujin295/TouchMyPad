@@ -13,6 +13,7 @@ internal static class NativeThreeFingerSettings
     internal const string TouchpadPath = @"Software\Microsoft\Windows\CurrentVersion\PrecisionTouchPad";
     internal const string BackupPath = @"Software\TouchMyPad\NativeThreeFingerBackup";
     private const string FourFingerBackupPath = @"Software\TouchMyPad\NativeFourFingerSwipeBackup";
+    private const string FourFingerTapBackupPath = @"Software\TouchMyPad\NativeFourFingerTapBackup";
     private const string BackupMarker = "OriginalValues";
     private const int BackupVersion = 0x100;
     private const int SlidePresent = 1;
@@ -23,6 +24,8 @@ internal static class NativeThreeFingerSettings
         "ThreeFingerSlideEnabled", "ThreeFingerTapEnabled");
     private static readonly GestureGroup FourFingerSwipe = new("四指轻扫", FourFingerBackupPath,
         "FourFingerSlideEnabled", null);
+    private static readonly GestureGroup FourFingerTap = new("四指轻点", FourFingerTapBackupPath,
+        "FourFingerTapEnabled", null);
 
     internal static bool TryReadStatus([NotNullWhen(true)] out NativeThreeFingerStatus? status,
         [NotNullWhen(false)] out string? error) => TryReadStatus(Registry.CurrentUser, ThreeFingers, out status, out error);
@@ -41,6 +44,16 @@ internal static class NativeThreeFingerSettings
 
     internal static bool TryRestoreFourFingerSwipe([NotNullWhen(false)] out string? error) =>
         TryChange(Registry.CurrentUser, FourFingerSwipe, restore: true, out error);
+
+    internal static bool TryApplyMode(int fingers, bool useWindows, [NotNullWhen(false)] out string? error)
+    {
+        var primary = fingers == 3 ? ThreeFingers : FourFingerSwipe;
+        if (!TryChange(Registry.CurrentUser, primary, restore: useWindows, out error, allowMissingBackup: true))
+            return false;
+
+        return fingers == 3 ||
+            TryChange(Registry.CurrentUser, FourFingerTap, restore: useWindows, out error, allowMissingBackup: true);
+    }
 
     // The supplied base key allows exercising the same registry logic in an isolated test location.
     private static bool TryReadStatus(RegistryKey baseKey, GestureGroup group,
@@ -68,7 +81,7 @@ internal static class NativeThreeFingerSettings
     }
 
     private static bool TryChange(RegistryKey baseKey, GestureGroup group, bool restore,
-        [NotNullWhen(false)] out string? error)
+        [NotNullWhen(false)] out string? error, bool allowMissingBackup = false)
     {
         lock (Gate)
         {
@@ -81,6 +94,12 @@ internal static class NativeThreeFingerSettings
                 var current = ReadValues(touchpad, group);
                 if (restore && original is null)
                 {
+                    if (allowMissingBackup)
+                    {
+                        error = null;
+                        return true;
+                    }
+
                     error = $"没有可恢复的 Windows {group.Name}备份。";
                     return false;
                 }

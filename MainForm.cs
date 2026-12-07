@@ -18,7 +18,13 @@ internal sealed partial class MainForm : Form
     private readonly Label appStatus = LabelOf("", 10, color: Muted);
     private readonly Button toggle = ButtonOf("启动手势", primary: true);
     private readonly ToolStripMenuItem trayToggle = new("启动手势");
+    private readonly CheckBox startup = new()
+    {
+        Text = "随 Windows 登录启动", AutoCheck = false, Dock = DockStyle.Fill, Margin = Padding.Empty
+    };
+    private readonly ToolStripMenuItem trayStartup = new("随 Windows 登录启动");
     private readonly NotifyIcon tray;
+    private readonly Icon trayIcon;
     private readonly Panel[] pages;
     private readonly Button[] navigation;
     private readonly PadSample sample = new();
@@ -42,7 +48,7 @@ internal sealed partial class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Icon = SystemIcons.Application;
+        Icon = Program.AppIcon;
 
         pages = [BuildGesturesPage(), BuildDiagnosticsPage(), BuildTuningPage(), BuildGuidePage()];
         navigation = [ButtonOf("手势设置"), ButtonOf("设备诊断"), ButtonOf("性能调校"), ButtonOf("手势图解")];
@@ -50,18 +56,24 @@ internal sealed partial class MainForm : Form
         ShowPage(0);
         toggle.Click += (_, _) => ToggleGestures();
         trayToggle.Click += (_, _) => ToggleGestures();
+        startup.Click += (_, _) => ToggleStartup();
+        trayStartup.Click += (_, _) => ToggleStartup();
         var menu = new ContextMenuStrip();
         menu.Items.Add("打开 TouchMyPad", null, (_, _) => ShowFromTray());
         menu.Items.Add(trayToggle);
+        menu.Items.Add(trayStartup);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) => { stopping = true; Close(); });
-        tray = new NotifyIcon { Icon = Icon, Text = "TouchMyPad", ContextMenuStrip = menu, Visible = true };
+        menu.Opening += (_, _) => ReadStartupPreference();
+        trayIcon = new Icon(Program.AppIcon, SystemInformation.SmallIconSize);
+        tray = new NotifyIcon { Icon = trayIcon, Text = "TouchMyPad", ContextMenuStrip = menu, Visible = true };
         tray.DoubleClick += (_, _) => ShowFromTray();
         engine.StatusChanged += SetStatus;
         engine.ActionTriggered += OnGestureAction;
 
         ConnectRawInput();
         ReadWindowsSettings();
+        ReadStartupPreference();
         UpdateToggle();
         SetStatus(error ?? InputStatus());
         timer.Tick += (_, _) => OnTick();
@@ -121,6 +133,7 @@ internal sealed partial class MainForm : Form
             input?.Dispose();
             input = null;
             tray.Dispose();
+            trayIcon.Dispose();
             timer.Dispose();
         }
         base.OnFormClosing(e);
@@ -129,7 +142,7 @@ internal sealed partial class MainForm : Form
     private void BuildShell()
     {
         var shell = Columns(194, -1);
-        var sidebar = Rows(98, 49, 49, 49, 49, 20, 48, -1, 51);
+        var sidebar = Rows(98, 49, 49, 49, 49, 20, 48, 40, -1, 51);
         sidebar.BackColor = Sidebar;
         sidebar.Padding = new Padding(18, 16, 18, 12);
         var brand = Rows(34, 25);
@@ -152,7 +165,8 @@ internal sealed partial class MainForm : Form
         windows.AccessibleName = "打开 Windows 触控板设置";
         windows.Click += (_, _) => OpenWindowsSettings();
         sidebar.Controls.Add(windows, 0, 6);
-        sidebar.Controls.Add(toggle, 0, 8);
+        sidebar.Controls.Add(startup, 0, 7);
+        sidebar.Controls.Add(toggle, 0, 9);
 
         var body = Rows(98, -1, 43);
         var header = Rows(44, 30);
@@ -212,6 +226,30 @@ internal sealed partial class MainForm : Form
         }
         else
             ApplySettings(settings with { Enabled = true }, "应用手势已启动。");
+    }
+
+    private void ReadStartupPreference()
+    {
+        startup.Enabled = trayStartup.Enabled = WindowsStartup.TryRead(out var enabled, out var error);
+        startup.Checked = trayStartup.Checked = enabled;
+        startup.AccessibleDescription = error;
+        trayStartup.ToolTipText = error ?? "";
+    }
+
+    private void ToggleStartup()
+    {
+        var enable = !startup.Checked;
+        if (!WindowsStartup.TrySet(enable, out var error))
+        {
+            if (Visible)
+                SetStatus(error);
+            else
+                MessageBox.Show(error, "TouchMyPad", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        ReadStartupPreference();
+        SetStatus(enable ? "已启用登录启动。" : "已关闭登录启动。");
     }
 
     private void UpdateToggle()

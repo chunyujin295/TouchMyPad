@@ -25,18 +25,37 @@ internal sealed partial class MainForm
         var delay = Number(0, 500, settings.ReleaseDelayMs, increment: 10);
         var gestureTuning = Rows(35, 37, 37, 37, 37, 48, -1);
         gestureTuning.Controls.Add(LabelOf("应用手势", 15, bold: true), 0, 0);
-        AddSetting(gestureTuning, 1, "拖动速度倍率", gain, "增大后，同样的手指移动会带动更远的指针距离。");
+        AddSetting(gestureTuning, 1, "拖动速度倍率", gain, "三指或四指拖动时，倍率越大，指针移动越远。");
         AddSetting(gestureTuning, 2, "拖动启动距离（mm）", dragThreshold, "决定移动多远才开始按住左键。");
-        AddSetting(gestureTuning, 3, "划动触发距离（mm）", swipeThreshold, "决定移动多远才触发某个方向的快捷键。");
+        AddSetting(gestureTuning, 3, "划动触发距离（mm）", swipeThreshold, "影响已绑定动作的方向划动。");
         AddSetting(gestureTuning, 4, "松开延迟（ms）", delay, "抬指后短暂保持左键，以便重新放置手指。设为 0 则立即松开。");
         var save = ButtonOf("保存手势参数", primary: true);
         save.Click += (_, _) => ApplySettings(settings with
         {
             DragSpeed = (double)gain.Value, DragThresholdMm = (double)dragThreshold.Value,
             SwipeThresholdMm = (double)swipeThreshold.Value, ReleaseDelayMs = (int)delay.Value
-        }, "手势参数已保存。");
-        var gestureActions = Columns(130, -1);
+        }, settings.Enabled ? "手势参数已保存，下次手势立即使用新值。" : "手势参数已保存，启动手势后生效。");
+        var restore = ButtonOf("还原默认设置");
+        restore.Click += (_, _) =>
+        {
+            var defaults = AppSettings.Defaults;
+            if (!ApplySettings(settings with
+            {
+                DragSpeed = defaults.DragSpeed,
+                DragThresholdMm = defaults.DragThresholdMm,
+                SwipeThresholdMm = defaults.SwipeThresholdMm,
+                ReleaseDelayMs = defaults.ReleaseDelayMs
+            }, settings.Enabled ? "已恢复应用手势默认参数。" : "已恢复默认参数，启动手势后生效。"))
+                return;
+
+            gain.Value = (decimal)settings.DragSpeed;
+            dragThreshold.Value = (decimal)settings.DragThresholdMm;
+            swipeThreshold.Value = (decimal)settings.SwipeThresholdMm;
+            delay.Value = settings.ReleaseDelayMs;
+        };
+        var gestureActions = Columns(130, 10, 130, -1);
         gestureActions.Controls.Add(save, 0, 0);
+        gestureActions.Controls.Add(restore, 2, 0);
         gestureTuning.Controls.Add(gestureActions, 0, 5);
 
         pointerSensitivity.Items.AddRange(["最高", "高", "中（默认）", "低", "最低"]);

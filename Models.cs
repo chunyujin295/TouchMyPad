@@ -10,7 +10,7 @@ internal sealed record TouchFrame(nint DeviceHandle, IReadOnlyList<TouchContact>
 internal enum GestureAction
 {
     None, LeftDrag, Shortcut, TaskView, AppWindows, DesktopPrevious, DesktopNext, ShowDesktop, OpenApps,
-    Notifications, HistoryBack, HistoryForward, SmartZoom, RotateClockwise, RotateCounterclockwise
+    Notifications, HistoryBack, HistoryForward, SmartZoom, RotateClockwise, RotateCounterclockwise, Search, SwitchApps
 }
 internal sealed record GestureBinding(GestureAction Action, int[]? Keys = null);
 internal sealed record FingerBindings(GestureBinding Drag, GestureBinding Tap,
@@ -18,10 +18,30 @@ internal sealed record FingerBindings(GestureBinding Drag, GestureBinding Tap,
     GestureBinding? PinchIn = null, GestureBinding? PinchOut = null);
 
 internal sealed record AppSettings(FingerBindings Three, FingerBindings Four, double DragSpeed,
-    double DragThresholdMm, double SwipeThresholdMm, int ReleaseDelayMs, bool Enabled, bool MacExtras = false)
+    double DragThresholdMm, double SwipeThresholdMm, int ReleaseDelayMs, bool Enabled, bool MacExtras = false,
+    bool UseWindowsThree = false, bool UseWindowsFour = false)
 {
-    internal static AppSettings Defaults { get; } = new(CreateBindings(true), CreateBindings(false),
-        1.4, 1.2, 8, 120, false);
+    private static readonly FingerBindings NoBindings = CreateBindings(false);
+
+    internal static FingerBindings WindowsThree { get; } = NoBindings with
+    {
+        Tap = new(GestureAction.Search), Up = new(GestureAction.TaskView), Down = new(GestureAction.ShowDesktop),
+        Left = new(GestureAction.SwitchApps), Right = new(GestureAction.SwitchApps)
+    };
+
+    internal static FingerBindings WindowsFour { get; } = WindowsThree with
+    {
+        Tap = new(GestureAction.Notifications),
+        Left = new(GestureAction.DesktopPrevious), Right = new(GestureAction.DesktopNext)
+    };
+
+    internal static FingerBindings MacThree { get; } = CreateBindings(true);
+
+    internal static AppSettings Defaults { get; } = new(WindowsThree with { Drag = MacThree.Drag }, WindowsFour,
+        1.4, 1.2, 8, 120, false, UseWindowsFour: true);
+
+    internal FingerBindings ActiveThree => UseWindowsThree ? NoBindings : Three;
+    internal FingerBindings ActiveFour => UseWindowsFour ? NoBindings : Four;
 
     internal static FingerBindings MacFour { get; } = CreateBindings(false) with
     {
@@ -84,9 +104,10 @@ internal static class ProfileStore
 
         return new FingerBindings(
             new GestureBinding(bindings.Drag?.Action == GestureAction.LeftDrag ? GestureAction.LeftDrag : GestureAction.None),
-            CleanAction(bindings.Tap), CleanAction(bindings.Up), CleanAction(bindings.Down),
-            CleanAction(bindings.Left), CleanAction(bindings.Right), CleanAction(bindings.PinchIn),
-            CleanAction(bindings.PinchOut));
+            CleanAction(bindings.Tap ?? fallback.Tap), CleanAction(bindings.Up ?? fallback.Up),
+            CleanAction(bindings.Down ?? fallback.Down), CleanAction(bindings.Left ?? fallback.Left),
+            CleanAction(bindings.Right ?? fallback.Right), CleanAction(bindings.PinchIn ?? fallback.PinchIn),
+            CleanAction(bindings.PinchOut ?? fallback.PinchOut));
     }
 
     private static GestureBinding CleanAction(GestureBinding? binding)
@@ -94,7 +115,7 @@ internal static class ProfileStore
         if (binding is { Action: GestureAction.Shortcut, Keys: { Length: >= 1 and <= 5 } keys }
             && keys.All(key => key is > 0 and <= 254))
             return binding;
-        if (binding is { Action: >= GestureAction.TaskView and <= GestureAction.RotateCounterclockwise })
+        if (binding is { Action: >= GestureAction.TaskView and <= GestureAction.SwitchApps })
             return new GestureBinding(binding.Action);
         return new GestureBinding(GestureAction.None);
     }
