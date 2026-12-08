@@ -20,19 +20,26 @@ internal sealed partial class MainForm
     private Panel BuildTuningPage()
     {
         var gain = Number(0.3m, 4, (decimal)settings.DragSpeed, 1, 0.1m);
+        var acceleration = new CheckBox
+        {
+            Text = "启用", Checked = settings.DragAccelerationEnabled, Anchor = AnchorStyles.Left,
+            Margin = Padding.Empty
+        };
         var dragThreshold = Number(0.3m, 5, (decimal)settings.DragThresholdMm, 1, 0.1m);
         var swipeThreshold = Number(3, 25, (decimal)settings.SwipeThresholdMm, 1, 0.5m);
         var delay = Number(0, 500, settings.ReleaseDelayMs, increment: 10);
-        var gestureTuning = Rows(35, 37, 37, 37, 37, 48, -1);
+        var gestureTuning = Rows(35, 37, 37, 37, 37, 37, 48, -1);
         gestureTuning.Controls.Add(LabelOf("应用手势", 15, bold: true), 0, 0);
-        AddSetting(gestureTuning, 1, "拖动速度倍率", gain, "三指或四指拖动时，倍率越大，指针移动越远。");
-        AddSetting(gestureTuning, 2, "拖动启动距离（mm）", dragThreshold, "决定移动多远才开始按住左键。");
-        AddSetting(gestureTuning, 3, "划动触发距离（mm）", swipeThreshold, "影响已绑定动作的方向划动。");
-        AddSetting(gestureTuning, 4, "松开延迟（ms）", delay, "抬指后短暂保持左键，以便重新放置手指。设为 0 则立即松开。");
+        AddSetting(gestureTuning, 1, "拖动速度倍率", gain, "设置三指或四指拖动的基础速度。");
+        AddSetting(gestureTuning, 2, "拖动加速度", acceleration, "快划时增加指针移动距离，慢拖时使用基础倍率。");
+        AddSetting(gestureTuning, 3, "拖动启动距离（mm）", dragThreshold, "决定移动多远才开始按住左键。");
+        AddSetting(gestureTuning, 4, "划动触发距离（mm）", swipeThreshold, "影响已绑定动作的方向划动。");
+        AddSetting(gestureTuning, 5, "松开延迟（ms）", delay, "抬指后短暂保持左键，以便重新放置手指。设为 0 则立即松开。");
         var save = ButtonOf("保存手势参数", primary: true);
         save.Click += (_, _) => ApplySettings(settings with
         {
-            DragSpeed = (double)gain.Value, DragThresholdMm = (double)dragThreshold.Value,
+            DragSpeed = (double)gain.Value, DragAccelerationEnabled = acceleration.Checked,
+            DragThresholdMm = (double)dragThreshold.Value,
             SwipeThresholdMm = (double)swipeThreshold.Value, ReleaseDelayMs = (int)delay.Value
         }, settings.Enabled ? "手势参数已保存，下次手势立即使用新值。" : "手势参数已保存，启动手势后生效。");
         var restore = ButtonOf("还原默认设置");
@@ -42,6 +49,7 @@ internal sealed partial class MainForm
             if (!ApplySettings(settings with
             {
                 DragSpeed = defaults.DragSpeed,
+                DragAccelerationEnabled = defaults.DragAccelerationEnabled,
                 DragThresholdMm = defaults.DragThresholdMm,
                 SwipeThresholdMm = defaults.SwipeThresholdMm,
                 ReleaseDelayMs = defaults.ReleaseDelayMs
@@ -49,6 +57,7 @@ internal sealed partial class MainForm
                 return;
 
             gain.Value = (decimal)settings.DragSpeed;
+            acceleration.Checked = settings.DragAccelerationEnabled;
             dragThreshold.Value = (decimal)settings.DragThresholdMm;
             swipeThreshold.Value = (decimal)settings.SwipeThresholdMm;
             delay.Value = settings.ReleaseDelayMs;
@@ -56,7 +65,7 @@ internal sealed partial class MainForm
         var gestureActions = Columns(130, 10, 130, -1);
         gestureActions.Controls.Add(save, 0, 0);
         gestureActions.Controls.Add(restore, 2, 0);
-        gestureTuning.Controls.Add(gestureActions, 0, 5);
+        gestureTuning.Controls.Add(gestureActions, 0, 6);
 
         pointerSensitivity.Items.AddRange(["最高", "高", "中（默认）", "低", "最低"]);
         var systemTuning = Rows(35, 37, 37, 34, 32, 32, 32, 40);
@@ -95,10 +104,10 @@ internal sealed partial class MainForm
         systemActions.Controls.Add(applyNativePreset, 4, 0);
         systemTuning.Controls.Add(systemActions, 0, 7);
 
-        var page = Rows(256, 13, 301);
+        var page = Rows(293, 13, 301);
         page.Controls.Add(Card(gestureTuning), 0, 0);
         page.Controls.Add(Card(systemTuning), 0, 2);
-        return Page(page, 570);
+        return Page(page, 607);
     }
 
     private void ReadWindowsSettings()

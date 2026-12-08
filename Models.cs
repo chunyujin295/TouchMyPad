@@ -19,7 +19,7 @@ internal sealed record FingerBindings(GestureBinding Drag, GestureBinding Tap,
 
 internal sealed record AppSettings(FingerBindings Three, FingerBindings Four, double DragSpeed,
     double DragThresholdMm, double SwipeThresholdMm, int ReleaseDelayMs, bool Enabled, bool MacExtras = false,
-    bool UseWindowsThree = false, bool UseWindowsFour = false)
+    bool UseWindowsThree = false, bool UseWindowsFour = false, bool DragAccelerationEnabled = true)
 {
     private static readonly FingerBindings NoBindings = CreateBindings(false);
 

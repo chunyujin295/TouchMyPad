@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace TouchMyPad;
@@ -52,6 +53,7 @@ internal sealed class GestureEngine : IDisposable
     private readonly List<int> _keysToRelease = [];
     private double _remainderX;
     private double _remainderY;
+    private DragAcceleration _dragAcceleration;
     private Point? _lastCursorRead;
     private Point _cursorTarget;
     private long _cursorSentAt;
@@ -193,6 +195,7 @@ internal sealed class GestureEngine : IDisposable
             _startedAt = prior.StartedAt;
             _maximumFingerTravel = prior.MaxFingerTravel;
             _maximumCenterTravel = prior.MaxCenterTravel;
+            _dragAcceleration.Reset(Center(contacts), Stopwatch.GetTimestamp());
             ProcessMovement(contacts, settings.ActiveThree, settings, now);
         }
         else if (contacts.Count > fingers || !ContainsFingers(_initialContacts, contacts))
@@ -222,6 +225,7 @@ internal sealed class GestureEngine : IDisposable
         _phase = Phase.Tracking;
         _initialContacts = contacts.ToArray();
         _origin = Center(contacts);
+        _dragAcceleration.Reset(_origin, Stopwatch.GetTimestamp());
         _initialSpread = Spread(contacts, _origin);
         _startedAt = now;
         _strayFourthAt = null;
@@ -249,6 +253,7 @@ internal sealed class GestureEngine : IDisposable
         _maximumCenterTravel = Math.Max(_maximumCenterTravel, travel);
         if (bindings.Drag.Action == GestureAction.LeftDrag)
         {
+            var gain = DragGain(center, settings);
             if (!settled || travel < settings.DragThresholdMm || travel == 0)
                 return;
 
@@ -264,7 +269,7 @@ internal sealed class GestureEngine : IDisposable
             _lastCursorRead = null;
             var beyondThreshold = 1 - settings.DragThresholdMm / travel;
             ShowStatus("正在拖动");
-            MoveCursor(dx * beyondThreshold, dy * beyondThreshold, settings.DragSpeed, now);
+            MoveCursor(dx * beyondThreshold, dy * beyondThreshold, gain, now);
             return;
         }
 
@@ -438,10 +443,11 @@ internal sealed class GestureEngine : IDisposable
             _releaseAt = null;
             _initialContacts = contacts.ToArray();
             _lastCursorRead = null;
+            _dragAcceleration.Reset(center, Stopwatch.GetTimestamp());
         }
         else
         {
-            MoveCursor(center.X - _previous.X, center.Y - _previous.Y, settings.DragSpeed, now);
+            MoveCursor(center.X - _previous.X, center.Y - _previous.Y, DragGain(center, settings), now);
         }
         _previous = center;
     }
@@ -628,6 +634,10 @@ internal sealed class GestureEngine : IDisposable
             ShowInputError();
         }
     }
+
+    private double DragGain(PointF center, AppSettings settings) => settings.DragAccelerationEnabled
+        ? settings.DragSpeed * _dragAcceleration.GetGain(center, Stopwatch.GetTimestamp())
+        : settings.DragSpeed;
 
     private void MoveCursor(double dx, double dy, double gain, long now)
     {
